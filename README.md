@@ -1,7 +1,14 @@
 # rpi-airplay
 
 AirPlay 2 receiver on a Raspberry Pi 4 with a [Pimoroni Pirate Audio Line-out](https://shop.pimoroni.com/products/pirate-audio-line-out) HAT.
-It advertises itself as **Sergey's Airplay Speaker** and publishes track metadata and cover art to a local MQTT broker.
+It advertises itself as **Sergey's Airplay Speaker**, shows the album cover on the HAT's 240×240 display, and its buttons control playback.
+
+| Button | Action |
+| --- | --- |
+| A | play / pause |
+| B | previous track |
+| X | next track |
+| Y | display on / off for the current session |
 
 ## Versions
 
@@ -11,6 +18,7 @@ It advertises itself as **Sergey's Airplay Speaker** and publishes track metadat
 | [Shairport Sync](https://github.com/mikebrady/shairport-sync) | 5.9 | built from source with AirPlay 2, ALSA, soxr, Avahi, OpenSSL, metadata and MQTT |
 | [NQPTP](https://github.com/mikebrady/nqptp) | 1.2.9 | built from source |
 | Mosquitto | 2.0 | apt, listening on localhost only |
+| [st7789](https://github.com/pimoroni/st7789-python) | 1.0.1 | pip, in `/opt/cover-display/venv` |
 
 ## How it works
 
@@ -19,8 +27,15 @@ iPhone ──AirPlay 2──▶ shairport-sync ──ALSA hw:sndrpihifiberry─�
                            │  ▲
                cover, title│  │playpause / nextitem / previtem
                            ▼  │
-                      mosquitto (localhost), topic shairport/#
+                      mosquitto (localhost)
+                           │  ▲
+                           ▼  │
+                cover-display.service ──SPI──▶ ST7789 display
+                      ▲ GPIO 5, 6, 16, 24 (buttons)
 ```
+
+The display service is a separate low-priority process, so if it crashes, audio keeps playing.
+When nothing plays, the backlight is off. If a track has no artwork, its title and artist are shown instead.
 
 ## Install
 
@@ -38,10 +53,12 @@ The compile takes a few minutes with `JOBS=2` (the default, to keep a Pi without
 
 | File | Change |
 | --- | --- |
-| `/boot/firmware/config.txt` | `dtparam=audio=off`, `dtoverlay=vc4-kms-v3d,noaudio`, and `dtoverlay=hifiberry-dac`, `gpio=25=op,dh` appended. The original is kept in `config.txt.orig` |
+| `/boot/firmware/config.txt` | `dtparam=audio=off`, `dtoverlay=vc4-kms-v3d,noaudio`, and `dtparam=spi=on`, `dtoverlay=spi0-2cs,no_miso` (frees GPIO9 for the display), `dtoverlay=hifiberry-dac`, `gpio=25=op,dh` appended. The original is kept in `config.txt.orig` |
 | `/etc/shairport-sync.conf` | [`shairport-sync.conf`](shairport-sync.conf) |
 | `/etc/NetworkManager/conf.d/wifi-powersave-off.conf` | [`wifi-powersave-off.conf`](wifi-powersave-off.conf) |
 | `/etc/systemd/system/nqptp.service.d/restart.conf` | [`systemd/nqptp-restart.conf`](systemd/nqptp-restart.conf): restart on failure |
+| `/etc/systemd/system/cover-display.service` | [`systemd/cover-display.service`](systemd/cover-display.service) |
+| `/opt/cover-display/` | [`display/cover_display.py`](display/cover_display.py) and its venv |
 | `/usr/local/bin/{shairport-sync,nqptp}` and their units in `/lib/systemd/system` | installed by `make install`; sources in `~/src` |
 
 ## Update
@@ -55,9 +72,10 @@ A build is skipped if that tag is already installed.
 - **Remove everything:**
 
   ```sh
-  sudo systemctl disable --now shairport-sync nqptp
+  sudo systemctl disable --now cover-display shairport-sync nqptp
   (cd ~/src/shairport-sync && sudo make uninstall); (cd ~/src/nqptp && sudo make uninstall)
-  sudo rm -rf /etc/systemd/system/nqptp.service.d /etc/shairport-sync.conf /etc/NetworkManager/conf.d/wifi-powersave-off.conf
+  sudo rm -rf /opt/cover-display /etc/systemd/system/cover-display.service /etc/systemd/system/nqptp.service.d \
+    /etc/shairport-sync.conf /etc/NetworkManager/conf.d/wifi-powersave-off.conf
   sudo cp /boot/firmware/config.txt.orig /boot/firmware/config.txt
   sudo reboot
   ```

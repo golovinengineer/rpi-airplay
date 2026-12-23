@@ -1,0 +1,16 @@
+[Unit]
+Description=Pirate Audio cover art display and buttons
+After=mosquitto.service
+Wants=mosquitto.service
+
+[Service]
+ExecStart=/opt/cover-display/venv/bin/python /opt/cover-display/cover_display.py
+DynamicUser=yes
+SupplementaryGroups=gpio spi
+Nice=10
+CPUSchedulingPolicy=idle
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
