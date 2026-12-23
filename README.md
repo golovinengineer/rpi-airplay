@@ -35,7 +35,7 @@ iPhone ──AirPlay 2──▶ shairport-sync ──ALSA hw:sndrpihifiberry─�
 ```
 
 The display service is a separate low-priority process, so if it crashes, audio keeps playing.
-When nothing plays, the backlight is off. If a track has no artwork, its title and artist are shown instead.
+When no session is active (10 s after playback stops), the DAC is muted via GPIO25 to cut idle hiss, and the backlight is off. If a track has no artwork, its title and artist are shown instead.
 
 ## Install
 
@@ -53,10 +53,11 @@ The compile takes a few minutes with `JOBS=2` (the default, to keep a Pi without
 
 | File | Change |
 | --- | --- |
-| `/boot/firmware/config.txt` | `dtparam=audio=off`, `dtoverlay=vc4-kms-v3d,noaudio`, and `dtparam=spi=on`, `dtoverlay=spi0-2cs,no_miso` (frees GPIO9 for the display), `dtoverlay=hifiberry-dac`, `gpio=25=op,dh` appended. The original is kept in `config.txt.orig` |
+| `/boot/firmware/config.txt` | `dtparam=audio=off`, `dtoverlay=vc4-kms-v3d,noaudio`, and `dtparam=spi=on`, `dtoverlay=spi0-2cs,no_miso` (frees GPIO9 for the display), `dtoverlay=hifiberry-dac`, `gpio=25=op,dl` (DAC muted from boot) appended. The original is kept in `config.txt.orig` |
 | `/etc/shairport-sync.conf` | [`shairport-sync.conf`](shairport-sync.conf) |
 | `/etc/NetworkManager/conf.d/wifi-powersave-off.conf` | [`wifi-powersave-off.conf`](wifi-powersave-off.conf) |
 | `/etc/systemd/system/nqptp.service.d/restart.conf` | [`systemd/nqptp-restart.conf`](systemd/nqptp-restart.conf): restart on failure |
+| `/etc/systemd/system/shairport-sync.service.d/gpio.conf` | [`systemd/shairport-sync-gpio.conf`](systemd/shairport-sync-gpio.conf): lets shairport-sync mute the DAC |
 | `/etc/systemd/system/cover-display.service` | [`systemd/cover-display.service`](systemd/cover-display.service) |
 | `/opt/cover-display/` | [`display/cover_display.py`](display/cover_display.py) and its venv |
 | `/usr/local/bin/{shairport-sync,nqptp}` and their units in `/lib/systemd/system` | installed by `make install`; sources in `~/src` |
@@ -74,7 +75,7 @@ A build is skipped if that tag is already installed.
   ```sh
   sudo systemctl disable --now cover-display shairport-sync nqptp
   (cd ~/src/shairport-sync && sudo make uninstall); (cd ~/src/nqptp && sudo make uninstall)
-  sudo rm -rf /opt/cover-display /etc/systemd/system/cover-display.service /etc/systemd/system/nqptp.service.d \
+  sudo rm -rf /opt/cover-display /etc/systemd/system/cover-display.service /etc/systemd/system/{nqptp,shairport-sync}.service.d \
     /etc/shairport-sync.conf /etc/NetworkManager/conf.d/wifi-powersave-off.conf
   sudo cp /boot/firmware/config.txt.orig /boot/firmware/config.txt
   sudo reboot

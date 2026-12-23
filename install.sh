@@ -10,16 +10,16 @@ SRC=$HOME/src
 CONFIG_TXT=/boot/firmware/config.txt
 HERE=$(cd "$(dirname "$0")" && pwd)
 
-# Pirate Audio: I2S DAC instead of onboard/HDMI audio, GPIO25 enables the DAC.
+# Pirate Audio: I2S DAC instead of onboard/HDMI audio. GPIO25 is the DAC's mute: low from boot, shairport-sync unmutes.
 # The display uses SPI0 CE1 with DC on GPIO9, so SPI0 must not claim MISO (GPIO9).
 reboot=
 [ -f "$CONFIG_TXT.orig" ] || sudo cp "$CONFIG_TXT" "$CONFIG_TXT.orig"
-if grep -qxE 'dtparam=audio=on|dtoverlay=vc4-kms-v3d' "$CONFIG_TXT"; then
+if grep -qxE 'dtparam=audio=on|dtoverlay=vc4-kms-v3d|gpio=25=op,dh' "$CONFIG_TXT"; then
   sudo sed -i -e 's/^dtparam=audio=on$/dtparam=audio=off/' \
-    -e 's/^dtoverlay=vc4-kms-v3d$/dtoverlay=vc4-kms-v3d,noaudio/' "$CONFIG_TXT"
+    -e 's/^dtoverlay=vc4-kms-v3d$/dtoverlay=vc4-kms-v3d,noaudio/' -e 's/^gpio=25=op,dh$/gpio=25=op,dl/' "$CONFIG_TXT"
   reboot=1
 fi
-missing=$(for line in dtparam=spi=on dtoverlay=spi0-2cs,no_miso dtoverlay=hifiberry-dac gpio=25=op,dh; do
+missing=$(for line in dtparam=spi=on dtoverlay=spi0-2cs,no_miso dtoverlay=hifiberry-dac gpio=25=op,dl; do
   grep -qxF "$line" "$CONFIG_TXT" || echo "$line"
 done)
 if [ -n "$missing" ]; then
@@ -62,6 +62,7 @@ sudo /opt/cover-display/venv/bin/pip install -q st7789==1.0.1
 sudo install -m 644 "$HERE/display/cover_display.py" /opt/cover-display/
 sudo install -m 644 "$HERE/systemd/cover-display.service" /etc/systemd/system/
 sudo install -m 644 -D "$HERE/systemd/nqptp-restart.conf" /etc/systemd/system/nqptp.service.d/restart.conf
+sudo install -m 644 -D "$HERE/systemd/shairport-sync-gpio.conf" /etc/systemd/system/shairport-sync.service.d/gpio.conf
 
 sudo systemctl daemon-reload
 sudo systemctl enable mosquitto nqptp shairport-sync cover-display
