@@ -11,6 +11,7 @@ CONFIG_TXT=/boot/firmware/config.txt
 HERE=$(cd "$(dirname "$0")" && pwd)
 
 # Pirate Audio: I2S DAC instead of onboard/HDMI audio, GPIO25 enables the DAC.
+# The display uses SPI0 CE1 with DC on GPIO9, so SPI0 must not claim MISO (GPIO9).
 reboot=
 [ -f "$CONFIG_TXT.orig" ] || sudo cp "$CONFIG_TXT" "$CONFIG_TXT.orig"
 if grep -qxE 'dtparam=audio=on|dtoverlay=vc4-kms-v3d' "$CONFIG_TXT"; then
@@ -18,7 +19,7 @@ if grep -qxE 'dtparam=audio=on|dtoverlay=vc4-kms-v3d' "$CONFIG_TXT"; then
     -e 's/^dtoverlay=vc4-kms-v3d$/dtoverlay=vc4-kms-v3d,noaudio/' "$CONFIG_TXT"
   reboot=1
 fi
-missing=$(for line in dtoverlay=hifiberry-dac gpio=25=op,dh; do
+missing=$(for line in dtparam=spi=on dtoverlay=spi0-2cs,no_miso dtoverlay=hifiberry-dac gpio=25=op,dh; do
   grep -qxF "$line" "$CONFIG_TXT" || echo "$line"
 done)
 if [ -n "$missing" ]; then
@@ -32,7 +33,8 @@ sudo apt-get install -y --no-install-recommends \
   build-essential git autoconf automake libtool xxd systemd-dev \
   libpopt-dev libconfig-dev libasound2-dev avahi-daemon libavahi-client-dev libssl-dev libsoxr-dev \
   libplist-dev libplist-utils libsodium-dev uuid-dev libgcrypt-dev \
-  libavutil-dev libavcodec-dev libavformat-dev libmosquitto-dev mosquitto
+  libavutil-dev libavcodec-dev libavformat-dev libmosquitto-dev mosquitto \
+  python3-venv python3-pil python3-numpy python3-paho-mqtt python3-spidev python3-libgpiod
 
 # build REPO TAG CONFIGURE_ARGS...: builds and installs a mikebrady project at TAG.
 build() {
@@ -54,10 +56,15 @@ shairport-sync -V | grep -q AirPlay2 || { echo "shairport-sync was built without
 
 sudo install -m 644 "$HERE/shairport-sync.conf" /etc/shairport-sync.conf
 sudo install -m 644 "$HERE/wifi-powersave-off.conf" /etc/NetworkManager/conf.d/
+
+sudo python3 -m venv --system-site-packages /opt/cover-display/venv
+sudo /opt/cover-display/venv/bin/pip install -q st7789==1.0.1
+sudo install -m 644 "$HERE/display/cover_display.py" /opt/cover-display/
+sudo install -m 644 "$HERE/systemd/cover-display.service" /etc/systemd/system/
 sudo install -m 644 -D "$HERE/systemd/nqptp-restart.conf" /etc/systemd/system/nqptp.service.d/restart.conf
 
 sudo systemctl daemon-reload
-sudo systemctl enable mosquitto nqptp shairport-sync
-sudo systemctl restart mosquitto nqptp shairport-sync
+sudo systemctl enable mosquitto nqptp shairport-sync cover-display
+sudo systemctl restart mosquitto nqptp shairport-sync cover-display
 
 [ -z "$reboot" ] || echo "Boot config changed: reboot to apply."
