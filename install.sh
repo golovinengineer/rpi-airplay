@@ -9,6 +9,10 @@ JOBS=${JOBS:-2} # the Pi has no heatsink: keep compile load moderate
 SRC=$HOME/src
 CONFIG_TXT=/boot/firmware/config.txt
 HERE=$(cd "$(dirname "$0")" && pwd)
+# AirPlay name: $AIRPLAY_NAME, else the one already installed, else a default.
+NAME=${AIRPLAY_NAME:-$(sed -n 's/^\tname = "\(.*\)";.*/\1/p' /etc/shairport-sync.conf 2>/dev/null || true)}
+NAME=${NAME:-Pirate Audio Speaker}
+[[ $NAME != *[\"\\]* ]] || { echo 'AIRPLAY_NAME must not contain " or \' >&2; exit 1; }
 
 # Pirate Audio: I2S DAC instead of onboard/HDMI audio. GPIO25 is the DAC's mute: low from boot, shairport-sync unmutes.
 # The display uses SPI0 CE1 with DC on GPIO9, so SPI0 must not claim MISO (GPIO9).
@@ -54,7 +58,8 @@ build shairport-sync "$SHAIRPORT_TAG" --sysconfdir=/etc --with-systemd-startup \
   --with-metadata --with-mqtt-client
 shairport-sync -V | grep -q AirPlay2 || { echo "shairport-sync was built without AirPlay 2" >&2; exit 1; }
 
-sudo install -m 644 "$HERE/shairport-sync.conf" /etc/shairport-sync.conf
+conf=$(<"$HERE/shairport-sync.conf")
+printf '%s\n' "${conf//@AIRPLAY_NAME@/"$NAME"}" | sudo tee /etc/shairport-sync.conf >/dev/null
 sudo install -m 644 "$HERE/wifi-powersave-off.conf" /etc/NetworkManager/conf.d/
 
 sudo python3 -m venv --system-site-packages /opt/cover-display/venv
