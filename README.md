@@ -62,9 +62,21 @@ The compile takes a few minutes with `JOBS=2` (the default, to keep a Pi without
 | `/opt/cover-display/` | [`display/cover_display.py`](display/cover_display.py) and its venv |
 | `/usr/local/bin/{shairport-sync,nqptp}` and their units in `/lib/systemd/system` | installed by `make install`; sources in `~/src` |
 
+## Read-only mode
+
+The root filesystem runs on a RAM overlay (`overlayroot=tmpfs`) and `/boot/firmware` is mounted read-only, so pulling the power can't corrupt the SD card.
+Anything changed on the Pi is lost at the next reboot, so make changes like this:
+
+```sh
+sudo raspi-config nonint do_overlayfs 1 && sudo reboot   # writable root
+sudo mount -o remount,rw /boot/firmware                  # only if config.txt must change
+git pull && ./install.sh                                 # or apt upgrade, etc.
+sudo raspi-config nonint do_overlayfs 0 && sudo reboot   # read-only again
+```
+
 ## Update
 
-Change `SHAIRPORT_TAG` or `NQPTP_TAG` in [`install.sh`](install.sh), then run `git pull && ./install.sh` on the Pi.
+Change `SHAIRPORT_TAG` or `NQPTP_TAG` in [`install.sh`](install.sh), then run `git pull && ./install.sh` on the Pi with [read-only mode](#read-only-mode) off.
 A build is skipped if that tag is already installed.
 
 ## Roll back
