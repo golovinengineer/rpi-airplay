@@ -1,7 +1,7 @@
 # rpi-airplay
 
 AirPlay 2 receiver on a Raspberry Pi 4 with a [Pimoroni Pirate Audio Line-out](https://shop.pimoroni.com/products/pirate-audio-line-out) HAT.
-It advertises itself as **Sergey's Airplay Speaker**, shows the album cover on the HAT's 240×240 display, and its buttons control playback.
+It appears in AirPlay under a name you choose, shows the album cover on the HAT's 240×240 display, and its buttons control playback.
 
 | Button | Action |
 | --- | --- |
@@ -44,8 +44,10 @@ On the Pi:
 ```sh
 git clone https://github.com/golovinengineer/rpi-airplay.git
 cd rpi-airplay
-./install.sh   # reboot afterwards if it says so
+AIRPLAY_NAME="Kitchen Speaker" ./install.sh   # reboot afterwards if it says so
 ```
+
+Without `AIRPLAY_NAME` the name stays as installed, or is "Pirate Audio Speaker" on a first install.
 
 The compile takes a few minutes with `JOBS=2` (the default, to keep a Pi without a heatsink cool).
 
@@ -54,7 +56,7 @@ The compile takes a few minutes with `JOBS=2` (the default, to keep a Pi without
 | File | Change |
 | --- | --- |
 | `/boot/firmware/config.txt` | `dtparam=audio=off`, `dtoverlay=vc4-kms-v3d,noaudio`, and `dtparam=spi=on`, `dtoverlay=spi0-2cs,no_miso` (frees GPIO9 for the display), `dtoverlay=hifiberry-dac`, `gpio=25=op,dl` (DAC muted from boot) appended. The original is kept in `config.txt.orig` |
-| `/etc/shairport-sync.conf` | [`shairport-sync.conf`](shairport-sync.conf) |
+| `/etc/shairport-sync.conf` | [`shairport-sync.conf`](shairport-sync.conf) with the AirPlay name filled in |
 | `/etc/NetworkManager/conf.d/wifi-powersave-off.conf` | [`wifi-powersave-off.conf`](wifi-powersave-off.conf) |
 | `/etc/systemd/system/nqptp.service.d/restart.conf` | [`systemd/nqptp-restart.conf`](systemd/nqptp-restart.conf): restart on failure |
 | `/etc/systemd/system/shairport-sync.service.d/gpio.conf` | [`systemd/shairport-sync-gpio.conf`](systemd/shairport-sync-gpio.conf): lets shairport-sync mute the DAC |
