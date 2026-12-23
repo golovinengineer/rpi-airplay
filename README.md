@@ -1,3 +1,63 @@
 # rpi-airplay
 
-AirPlay 2 receiver for a Raspberry Pi 4 with a Pimoroni Pirate Audio Line-out HAT.
+AirPlay 2 receiver on a Raspberry Pi 4 with a [Pimoroni Pirate Audio Line-out](https://shop.pimoroni.com/products/pirate-audio-line-out) HAT.
+It advertises itself as **Sergey's Airplay Speaker** and publishes track metadata and cover art to a local MQTT broker.
+
+## Versions
+
+| Component | Version | Source |
+| --- | --- | --- |
+| OS | Raspberry Pi OS Lite 64-bit (Debian 13 trixie) | |
+| [Shairport Sync](https://github.com/mikebrady/shairport-sync) | 5.9 | built from source with AirPlay 2, ALSA, soxr, Avahi, OpenSSL, metadata and MQTT |
+| [NQPTP](https://github.com/mikebrady/nqptp) | 1.2.9 | built from source |
+| Mosquitto | 2.0 | apt, listening on localhost only |
+
+## How it works
+
+```
+iPhone ──AirPlay 2──▶ shairport-sync ──ALSA hw:sndrpihifiberry──▶ PCM5100A DAC ──▶ line out
+                           │  ▲
+               cover, title│  │playpause / nextitem / previtem
+                           ▼  │
+                      mosquitto (localhost), topic shairport/#
+```
+
+## Install
+
+On the Pi:
+
+```sh
+git clone https://github.com/golovinengineer/rpi-airplay.git
+cd rpi-airplay
+./install.sh   # reboot afterwards if it says so
+```
+
+The compile takes a few minutes with `JOBS=2` (the default, to keep a Pi without a heatsink cool).
+
+## Changed files on the Pi
+
+| File | Change |
+| --- | --- |
+| `/boot/firmware/config.txt` | `dtparam=audio=off`, `dtoverlay=vc4-kms-v3d,noaudio`, and `dtoverlay=hifiberry-dac`, `gpio=25=op,dh` appended. The original is kept in `config.txt.orig` |
+| `/etc/shairport-sync.conf` | [`shairport-sync.conf`](shairport-sync.conf) |
+| `/etc/NetworkManager/conf.d/wifi-powersave-off.conf` | [`wifi-powersave-off.conf`](wifi-powersave-off.conf) |
+| `/etc/systemd/system/nqptp.service.d/restart.conf` | [`systemd/nqptp-restart.conf`](systemd/nqptp-restart.conf): restart on failure |
+| `/usr/local/bin/{shairport-sync,nqptp}` and their units in `/lib/systemd/system` | installed by `make install`; sources in `~/src` |
+
+## Update
+
+Change `SHAIRPORT_TAG` or `NQPTP_TAG` in [`install.sh`](install.sh), then run `git pull && ./install.sh` on the Pi.
+A build is skipped if that tag is already installed.
+
+## Roll back
+
+- **To an earlier version:** set the old tag in `install.sh` and run it again.
+- **Remove everything:**
+
+  ```sh
+  sudo systemctl disable --now shairport-sync nqptp
+  (cd ~/src/shairport-sync && sudo make uninstall); (cd ~/src/nqptp && sudo make uninstall)
+  sudo rm -rf /etc/systemd/system/nqptp.service.d /etc/shairport-sync.conf /etc/NetworkManager/conf.d/wifi-powersave-off.conf
+  sudo cp /boot/firmware/config.txt.orig /boot/firmware/config.txt
+  sudo reboot
+  ```
